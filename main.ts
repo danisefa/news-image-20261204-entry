@@ -1,6 +1,6 @@
 // THE WORLD IN ONE IMAGE — Friday 4 December 2026
 // A front-page infographic drawn from verified reports published on 4 Dec 2026.
-// Pure Node 22 stdlib: a hand-rolled RGB canvas, a 5x7 bitmap font and a
+// Pure Node 22 stdlib: a hand-rolled RGB canvas, a single-stroke vector font and a
 // minimal PNG encoder. No network, no randomness, no clock: both runs write
 // byte-identical output.
 //
@@ -11,8 +11,20 @@
 //  4. The UAE withdraws from the Quad on Sudan
 //  5. The UN appeals for $2.8bn to fight hunger in the Horn of Africa
 //  6. At least 38 dead in unrest in Indonesia's Papua region
-// Also: a 5.5 quake in Turkey's Corum province; Gukesh draws game 7 of the
-// World Chess Championship in Geneva.
+// Also: a 5.5 quake in Turkey's Corum province; the WMO declares the
+// 2026-27 El Nino the strongest on record (announced 3 Dec, peak due in
+// December-January); Gukesh draws game 7 of the World Chess Championship
+// in Geneva.
+//
+// v5: lead text block shifted down 14px so its whitespace is balanced
+// top/bottom instead of pooled at the panel's foot.
+// v6: neater text + consistent layout — icons bottom-anchored 16px above
+// every panel's bottom edge; ALSO TODAY first-line texts share one column;
+// India + UAE bodies reworded to 4 balanced lines (no lone-word last line);
+// footer rebalanced; Papua metrics unified with the middle panels.
+// v7: readable font — the 5x7 bitmap font is replaced by a single-stroke
+// vector font (clean diagonals, open letterforms); body text darkened and
+// given more leading so the descriptions are easy to read.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
@@ -21,64 +33,67 @@ export const W = 1024;
 export const H = 1024;
 
 // ---------------------------------------------------------------------------
-// 5x7 bitmap font. Each glyph is 7 rows of 5 cells; '#' is ink, '.' is blank.
-// Only capitals, digits and common punctuation: all text is upper-cased first.
 // ---------------------------------------------------------------------------
-const GLYPHS: Record<string, string[]> = {
-  A: ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
-  B: ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
-  C: ["01110", "10001", "10000", "10000", "10000", "10001", "01110"],
-  D: ["11110", "10001", "10001", "10001", "10001", "10001", "11110"],
-  E: ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
-  F: ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
-  G: ["01110", "10001", "10000", "10111", "10001", "10001", "01111"],
-  H: ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
-  I: ["01110", "00100", "00100", "00100", "00100", "00100", "01110"],
-  J: ["00111", "00010", "00010", "00010", "00010", "10010", "01100"],
-  K: ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
-  L: ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
-  M: ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
-  N: ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
-  O: ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
-  P: ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
-  Q: ["01110", "10001", "10001", "10001", "10101", "10010", "01101"],
-  R: ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
-  S: ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
-  T: ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
-  U: ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
-  V: ["10001", "10001", "10001", "10001", "10001", "01010", "00100"],
-  W: ["10001", "10001", "10001", "10101", "10101", "10101", "01010"],
-  X: ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
-  Y: ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
-  Z: ["11111", "00001", "00010", "00100", "01000", "10000", "11111"],
-  "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
-  "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
-  "2": ["01110", "10001", "00001", "00110", "01000", "10000", "11111"],
-  "3": ["11111", "00010", "00100", "00010", "00001", "10001", "01110"],
-  "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
-  "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
-  "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
-  "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
-  "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
-  "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
-  " ": ["00000", "00000", "00000", "00000", "00000", "00000", "00000"],
-  ".": ["00000", "00000", "00000", "00000", "00000", "01100", "01100"],
-  ",": ["00000", "00000", "00000", "00000", "01100", "00100", "01000"],
-  ":": ["00000", "01100", "01100", "00000", "01100", "01100", "00000"],
-  ";": ["00000", "01100", "01100", "00000", "01100", "00100", "01000"],
-  "'": ["00100", "00100", "01000", "00000", "00000", "00000", "00000"],
-  "-": ["00000", "00000", "00000", "01110", "00000", "00000", "00000"],
-  "!": ["00100", "00100", "00100", "00100", "00100", "00000", "00100"],
-  "?": ["01110", "10001", "00001", "00110", "00100", "00000", "00100"],
-  "(": ["00010", "00100", "01000", "01000", "01000", "00100", "00010"],
-  ")": ["01000", "00100", "00010", "00010", "00010", "00100", "01000"],
-  "/": ["00001", "00010", "00010", "00100", "01000", "01000", "10000"],
-  "%": ["11001", "11010", "00010", "00100", "01000", "01011", "10011"],
-  $: ["00100", "01111", "10100", "01110", "00101", "11110", "00100"],
-  "&": ["01100", "10010", "10100", "01000", "10101", "10010", "01101"],
-  "+": ["00000", "00100", "00100", "11111", "00100", "00100", "00000"],
-  "=": ["00000", "00000", "11111", "00000", "11111", "00000", "00000"],
-  "•": ["00000", "00000", "01100", "01100", "01100", "00000", "00000"],
+// Single-stroke vector font ("gampang dibaca"): each glyph is a list of
+// strokes on a 5x7 grid, drawn as clean lines instead of stepped pixels.
+// Only capitals, digits and common punctuation: all text is upper-cased first.
+// A stroke is a polyline of [x, y] grid points; a one-point stroke is a dot.
+// ---------------------------------------------------------------------------
+const STROKES: Record<string, Array<Array<[number, number]>>> = {
+  A: [[[0, 6], [2, 0], [4, 6]], [[1, 4], [3, 4]]],
+  B: [[[0, 0], [0, 6]], [[0, 0], [3, 0], [4, 1], [4, 2], [3, 3], [0, 3]], [[0, 3], [3, 3], [4, 4], [4, 5], [3, 6], [0, 6]]],
+  C: [[[4, 1], [3, 0], [1, 0], [0, 1], [0, 5], [1, 6], [3, 6], [4, 5]]],
+  D: [[[0, 0], [0, 6], [3, 6], [4, 5], [4, 1], [3, 0], [0, 0]]],
+  E: [[[4, 0], [0, 0], [0, 6], [4, 6]], [[0, 3], [3, 3]]],
+  F: [[[4, 0], [0, 0], [0, 6]], [[0, 3], [3, 3]]],
+  G: [[[4, 1], [3, 0], [1, 0], [0, 1], [0, 5], [1, 6], [3, 6], [4, 5], [4, 3], [2, 3]]],
+  H: [[[0, 0], [0, 6]], [[4, 0], [4, 6]], [[0, 3], [4, 3]]],
+  I: [[[0, 0], [4, 0]], [[2, 0], [2, 6]], [[0, 6], [4, 6]]],
+  J: [[[4, 0], [4, 5], [3, 6], [1, 6], [0, 5]]],
+  K: [[[0, 0], [0, 6]], [[4, 0], [0, 3], [4, 6]]],
+  L: [[[0, 0], [0, 6], [4, 6]]],
+  M: [[[0, 6], [0, 0], [2, 3], [4, 0], [4, 6]]],
+  N: [[[0, 6], [0, 0], [4, 6], [4, 0]]],
+  O: [[[1, 0], [3, 0], [4, 1], [4, 5], [3, 6], [1, 6], [0, 5], [0, 1], [1, 0]]],
+  P: [[[0, 6], [0, 0], [3, 0], [4, 1], [4, 2], [3, 3], [0, 3]]],
+  Q: [[[1, 0], [3, 0], [4, 1], [4, 5], [3, 6], [1, 6], [0, 5], [0, 1], [1, 0]], [[3, 4], [4, 6]]],
+  R: [[[0, 6], [0, 0], [3, 0], [4, 1], [4, 2], [3, 3], [0, 3]], [[2, 3], [4, 6]]],
+  S: [[[4, 1], [3, 0], [1, 0], [0, 1], [0, 2], [1, 3], [3, 3], [4, 4], [4, 5], [3, 6], [1, 6], [0, 5]]],
+  T: [[[0, 0], [4, 0]], [[2, 0], [2, 6]]],
+  U: [[[0, 0], [0, 5], [1, 6], [3, 6], [4, 5], [4, 0]]],
+  V: [[[0, 0], [2, 6], [4, 0]]],
+  W: [[[0, 0], [1, 6], [2, 3], [3, 6], [4, 0]]],
+  X: [[[0, 0], [4, 6]], [[4, 0], [0, 6]]],
+  Y: [[[0, 0], [2, 3], [4, 0]], [[2, 3], [2, 6]]],
+  Z: [[[0, 0], [4, 0], [0, 6], [4, 6]]],
+  "0": [[[1, 0], [3, 0], [4, 1], [4, 5], [3, 6], [1, 6], [0, 5], [0, 1], [1, 0]], [[1, 1], [3, 5]]],
+  "1": [[[1, 1], [2, 0], [2, 6]], [[0, 6], [4, 6]]],
+  "2": [[[0, 1], [1, 0], [3, 0], [4, 1], [4, 2], [2, 4], [0, 6], [4, 6]]],
+  "3": [[[0, 1], [1, 0], [3, 0], [4, 1], [4, 2], [3, 3], [2, 3]], [[2, 3], [3, 3], [4, 4], [4, 5], [3, 6], [1, 6], [0, 5]]],
+  "4": [[[3, 0], [0, 3], [4, 3]], [[3, 0], [3, 6]]],
+  "5": [[[4, 0], [0, 0], [0, 3], [3, 3], [4, 4], [4, 5], [3, 6], [1, 6], [0, 5]]],
+  "6": [[[4, 1], [3, 0], [1, 0], [0, 1], [0, 6], [1, 6], [3, 6], [4, 5], [4, 3], [3, 2], [1, 2]]],
+  "7": [[[0, 0], [4, 0], [2, 6]]],
+  "8": [[[1, 0], [3, 0], [4, 1], [4, 2], [3, 3], [1, 3], [0, 2], [0, 1], [1, 0]], [[1, 3], [3, 3], [4, 4], [4, 5], [3, 6], [1, 6], [0, 5], [0, 4], [1, 3]]],
+  "9": [[[1, 0], [3, 0], [4, 1], [4, 3], [3, 4], [1, 4], [0, 3], [0, 1], [1, 0]], [[4, 3], [4, 6]]],
+  " ": [],
+  ".": [[[2, 5], [3, 5], [3, 6], [2, 6], [2, 5]]],
+  ",": [[[2, 4], [2, 6], [1, 6]]],
+  ":": [[[2, 1], [3, 1], [3, 2], [2, 2], [2, 1]], [[2, 5], [3, 5], [3, 6], [2, 6], [2, 5]]],
+  ";": [[[2, 1], [3, 1], [3, 2], [2, 2], [2, 1]], [[2, 5], [2, 6], [1, 6]]],
+  "'": [[[1, 0], [2, 2]]],
+  "-": [[[0, 3], [4, 3]]],
+  "!": [[[2, 0], [2, 4]], [[2, 5], [3, 5], [3, 6], [2, 6], [2, 5]]],
+  "?": [[[0, 1], [1, 0], [3, 0], [4, 1], [4, 2], [3, 3], [2, 4]], [[2, 5], [3, 5], [3, 6], [2, 6], [2, 5]]],
+  "(": [[[3, 0], [2, 1], [1, 3], [2, 5], [3, 6]]],
+  ")": [[[1, 0], [2, 1], [3, 3], [2, 5], [1, 6]]],
+  "/": [[[4, 0], [0, 6]]],
+  "%": [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]], [[3, 5], [4, 5], [4, 6], [3, 6], [3, 5]], [[4, 0], [0, 6]]],
+  $: [[[4, 1], [3, 0], [1, 0], [0, 1], [0, 2], [1, 3], [3, 3], [4, 4], [4, 5], [3, 6], [1, 6], [0, 5]], [[2, 0], [2, 6]]],
+  "&": [[[4, 0], [3, 0], [2, 1], [1, 2], [2, 3], [3, 4], [4, 5], [4, 6], [3, 6], [2, 5], [1, 4], [0, 3], [0, 2], [1, 1]]],
+  "+": [[[2, 0], [2, 6]], [[0, 3], [4, 3]]],
+  "=": [[[0, 2], [4, 2]], [[0, 4], [4, 4]]],
+  "•": [[[1, 2], [3, 2], [3, 4], [1, 4], [1, 2]]],
 };
 
 // ---------------------------------------------------------------------------
@@ -175,11 +190,16 @@ export class Canvas {
     const s = str.toUpperCase();
     let cx = x;
     for (const ch of s) {
-      const g = GLYPHS[ch] ?? GLYPHS["?"];
-      for (let row = 0; row < 7; row++) {
-        for (let col = 0; col < 5; col++) {
-          if (g[row][col] === "1") {
-            this.rect(cx + col * scale, y + row * scale, scale, scale, c);
+      const glyph = STROKES[ch] ?? STROKES["?"];
+      for (const stroke of glyph) {
+        if (stroke.length === 1) {
+          const [px, py] = stroke[0];
+          this.rect(cx + px * scale, y + py * scale, scale, scale, c);
+        } else {
+          for (let i = 0; i + 1 < stroke.length; i++) {
+            const [x0, y0] = stroke[i];
+            const [x1, y1] = stroke[i + 1];
+            this.line(cx + x0 * scale, y + y0 * scale, cx + x1 * scale, y + y1 * scale, c, scale);
           }
         }
       }
@@ -209,7 +229,7 @@ export class Canvas {
   }
   // Draw wrapped text, return the y just below the last line.
   paragraph(str: string, x: number, y: number, scale: number, maxW: number, c: RGB, leading?: number): number {
-    const lh = 7 * scale + (leading ?? Math.max(2, scale));
+    const lh = 7 * scale + (leading ?? Math.max(3, scale + 1));
     const lines = this.wrap(str, scale, maxW);
     for (const ln of lines) {
       this.text(ln, x, y, scale, c);
@@ -281,6 +301,7 @@ const GOLD: RGB = [201, 162, 39];
 const WHITE: RGB = [255, 255, 255];
 const PANEL: RGB = [255, 255, 255];
 const MUTED: RGB = [90, 96, 110];
+const BODY: RGB = [48, 56, 74];
 const RULE: RGB = [200, 192, 172];
 
 const STORIES = [
@@ -295,7 +316,7 @@ const STORIES = [
     kicker: "INDIA  •  PARLIAMENT",
     accent: [31, 105, 68] as RGB,
     headline: "INDIA PASSES WOMEN'S RESERVATION BILLS",
-    body: "PARLIAMENT PASSED THREE BILLS LINKED TO WOMEN'S RESERVATION AND DELIMITATION, CLEARING THE WAY FOR RESERVED SEATS IN LEGISLATURES.",
+    body: "PARLIAMENT PASSED THREE BILLS LINKED TO WOMEN'S RESERVATION AND DELIMITATION, CLEARING THE WAY FOR RESERVED SEATS.",
     art: "parliament",
   },
   {
@@ -309,7 +330,7 @@ const STORIES = [
     kicker: "MIDDLE EAST  •  SUDAN",
     accent: [150, 92, 20] as RGB,
     headline: "UAE QUITS THE QUAD ON SUDAN",
-    body: "THE UNITED ARAB EMIRATES LEFT THE INTERNATIONAL GROUP WORKING ON THE SUDAN CONFLICT, CITING DIFFERENCES OVER HOW TO REACH PEACE.",
+    body: "THE UNITED ARAB EMIRATES LEFT THE INTERNATIONAL GROUP ON SUDAN, CITING DIFFERENCES OVER HOW TO REACH PEACE.",
     art: "sun",
   },
   {
@@ -323,7 +344,7 @@ const STORIES = [
     kicker: "INDONESIA  •  PAPUA",
     accent: [30, 90, 140] as RGB,
     headline: "38 DEAD IN PAPUA",
-    body: "AT LEAST 38 PEOPLE DIED IN UNREST IN INDONESIA'S PAPUA REGION AS PROTESTS MARKED AN INDEPENDENCE ANNIVERSARY.",
+    body: "AT LEAST 38 PEOPLE DIED IN UNREST IN PAPUA ON AN INDEPENDENCE ANNIVERSARY.",
     art: "peaks",
   },
 ];
@@ -391,6 +412,15 @@ function drawArt(cv: Canvas, kind: string, x: number, y: number, s: number, c: R
   }
 }
 
+// Height of each pictogram in units, so icons can share one alignment rule:
+// every icon's bottom sits ICON_PAD above its panel's bottom edge.
+function artH(kind: string, u: number): number {
+  if (kind === "train") return 12 * u;
+  if (kind === "parliament") return 11 * u;
+  if (kind === "chip") return 14 * u;
+  return 13 * u; // sun, wheat, peaks
+}
+
 // ---------------------------------------------------------------------------
 // Layout: a front page. Masthead, one lead story, four panels, one bottom row.
 // ---------------------------------------------------------------------------
@@ -398,6 +428,7 @@ function drawPage(): Canvas {
   const cv = new Canvas(W, H, PAPER);
   const M = 24; // margin
   const CW = W - 2 * M; // content width
+  const ICON_PAD = 16; // every icon sits this far above its panel's bottom edge
 
   // Masthead band.
   cv.rect(0, 0, W, 118, NAVY);
@@ -417,20 +448,20 @@ function drawPage(): Canvas {
   // Lead story: full-width panel.
   const lead = STORIES[0];
   const ly = 138;
-  const lh = 236;
+  const lh = 216;
   cv.rect(M, ly, CW, lh, PANEL);
   cv.rect(M, ly, CW, 4, lead.accent);
   cv.rect(M, ly + lh - 1, CW, 1, RULE);
-  const artX = M + CW - 190;
-  drawArt(cv, lead.art, artX, ly + 58, 11, lead.accent);
-  cv.text(lead.kicker, M + 18, ly + 20, 2, lead.accent);
+  const artX = M + CW - 198;
+  drawArt(cv, lead.art, artX, ly + lh - ICON_PAD - artH(lead.art, 11), 11, lead.accent);
+  cv.text(lead.kicker, M + 16, ly + 34, 2, lead.accent);
   const leadHead = cv.wrap(lead.headline, 3, CW - 260);
-  let y = ly + 48;
+  let y = ly + 62;
   for (const ln of leadHead) {
-    cv.text(ln, M + 18, y, 3, INK);
+    cv.text(ln, M + 16, y, 3, INK);
     y += 30;
   }
-  cv.paragraph(lead.body, M + 18, y + 8, 2, CW - 260, MUTED);
+  cv.paragraph(lead.body, M + 16, y + 8, 2, CW - 260, BODY);
 
   // Two rows of two panels.
   const rows: Array<[number, number]> = [
@@ -449,7 +480,7 @@ function drawPage(): Canvas {
       cv.rect(px, ry, pw, ph, PANEL);
       cv.rect(px, ry, pw, 4, s.accent);
       cv.rect(px, ry + ph - 1, pw, 1, RULE);
-      drawArt(cv, s.art, px + pw - 96, ry + 96, 6, s.accent);
+      drawArt(cv, s.art, px + pw - 96, ry + ph - ICON_PAD - artH(s.art, 6), 6, s.accent);
       cv.text(s.kicker, px + 16, ry + 16, 2, s.accent);
       const head = cv.wrap(s.headline, 3, pw - 32);
       let hy = ry + 40;
@@ -457,43 +488,58 @@ function drawPage(): Canvas {
         cv.text(ln, px + 16, hy, 3, INK);
         hy += 30;
       }
-      cv.paragraph(s.body, px + 16, hy + 4, 2, pw - 118, MUTED);
+      cv.paragraph(s.body, px + 16, hy + 4, 2, pw - 118, BODY);
     }
     ry += ph + 16;
   }
 
   // Bottom row: Papua panel (left) + "also today" ticker (right).
   const by = ry;
-  const bh = 128;
+  const bh = 148;
   const s = STORIES[5];
   cv.rect(M, by, pw, bh, PANEL);
   cv.rect(M, by, pw, 4, s.accent);
   cv.rect(M, by + bh - 1, pw, 1, RULE);
-  drawArt(cv, s.art, M + pw - 92, by + 34, 6, s.accent);
-  cv.text(s.kicker, M + 16, by + 14, 2, s.accent);
+  drawArt(cv, s.art, M + pw - 96, by + bh - ICON_PAD - artH(s.art, 6), 6, s.accent);
+  cv.text(s.kicker, M + 16, by + 16, 2, s.accent);
   const papuaHead = cv.wrap(s.headline, 3, pw - 128);
-  let py = by + 38;
+  let py = by + 40;
   for (const ln of papuaHead.slice(0, 2)) {
     cv.text(ln, M + 16, py, 3, INK);
     py += 30;
   }
-  cv.paragraph(s.body, M + 16, by + 72, 2, pw - 112, MUTED);
+  cv.paragraph(s.body, M + 16, py + 4, 2, pw - 118, BODY);
 
   const tx = M + pw + 16;
   cv.rect(tx, by, pw, bh, NAVY);
   cv.text("ALSO TODAY", tx + 16, by + 14, 2, GOLD);
-  cv.paragraph(
-    "5.5 QUAKE HITS TURKEY'S CORUM PROVINCE. GUKESH DRAWS GAME 7 OF THE WORLD CHESS CHAMPIONSHIP IN GENEVA.",
-    tx + 16,
-    by + 42,
-    2,
-    pw - 32,
-    WHITE,
-  );
+  // Three labelled ticker items: gold label, white text, spread down the box.
+  const ticker: Array<[string, string]> = [
+    ["TURKEY •", "5.5 QUAKE IN CORUM PROVINCE."],
+    ["CLIMATE •", "STRONGEST EL NINO ON RECORD TO PEAK IN DECEMBER, UN WARNS."],
+    ["CHESS •", "GUKESH DRAWS GAME 7 OF THE WORLD CHESS CHAMPIONSHIP IN GENEVA."],
+  ];
+  // One shared label column: every item's text starts at the same x.
+  const labelColW = cv.textWidth("CLIMATE •", 2);
+  let ty = by + 44;
+  for (const [label, rest] of ticker) {
+    const lines = cv.wrap(label + " " + rest, 2, pw - 32);
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      if (i === 0) {
+        cv.text(label, tx + 16, ty, 2, GOLD);
+        cv.text(ln.slice(label.length), tx + 16 + labelColW, ty, 2, WHITE);
+      } else {
+        cv.text(ln, tx + 16, ty, 2, WHITE);
+      }
+      ty += 16;
+    }
+    ty += 6;
+  }
 
   // Footer.
   const foot = "DRAWN FROM REPORTS PUBLISHED ON FRIDAY 4 DECEMBER 2026";
-  cv.text(foot, Math.floor((W - cv.textWidth(foot, 2)) / 2), H - 22, 2, MUTED);
+  cv.text(foot, Math.floor((W - cv.textWidth(foot, 2)) / 2), by + bh + 28, 2, BODY);
   return cv;
 }
 
